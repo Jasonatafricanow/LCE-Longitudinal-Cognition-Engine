@@ -1,31 +1,43 @@
 # LCE — Longitudinal Cognition Engine
 
+[![verification](https://github.com/Jasonatafricanow/LCE-Longitudinal-Cognition-Engine/actions/workflows/verification.yml/badge.svg?branch=master)](https://github.com/Jasonatafricanow/LCE-Longitudinal-Cognition-Engine/actions/workflows/verification.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+![Python](https://img.shields.io/badge/python-%E2%89%A53.12-3776AB?logo=python&logoColor=white)
+![Type](https://img.shields.io/badge/type-research-8A2BE2)
+
+**Research code for turning a long history of evidence into evolving "lines of thought", without letting derived summaries pass as facts.**
+
+- **Raw evidence stays the only authority.** Lines, Surfaces and Baselines are derived, rebuildable and never become new evidence just because they were saved.
+- **Built against leakage.** Temporal cutoffs, replay and negative controls stop later evidence from shaping earlier claims.
+- **Failures are kept.** Each pipeline change records the experiment that broke the previous design: raw-text similarity, fixed time buckets, model-judged trends, exclusive clustering.
+
+```bash
+python -m pip install -e . -r requirements-verification.txt
+python scripts/verify.py
+```
+
+---
+
 LCE is a Python research system for building and revising longitudinal summaries from historical evidence.
 
 The current runtime keeps source authority separate from two derived cognition paths:
 
-```text
-source evidence
-   |
-   v
-semantic blocks
-   |
-   v
-vector projection
-   |
-   +--> trajectory runtime (Path B)
-   |      slow point-cloud bootstrap
-   |      -> stable overlapping Lines / branch DAG
-   |      -> nearline growth
-   |      -> bounded callable Line views
-   |      -> optional cross-Line Surface discovery
-   |      -> proactive Inspiration Material
-   |
-   +--> compatibility cognition path
-          Frontier / 06R
-          -> draft revision
-          -> accepted Baseline
-          -> read-only query API
+```mermaid
+flowchart TB
+  SE["source evidence"] --> SB["semantic blocks"] --> VP["vector projection"]
+  VP --> B["trajectory runtime (Path B)"]
+  VP --> CC["compatibility cognition path"]
+  subgraph PB["Path B"]
+    direction TB
+    B1["slow point-cloud bootstrap"] --> B2["stable overlapping Lines /<br/>branch DAG"] --> B3["nearline growth"] --> B4["bounded callable Line views"]
+    B4 --> B5["optional cross-Line<br/>Surface discovery"] --> B6["proactive Inspiration Material"]
+  end
+  subgraph CP["Compatibility path"]
+    direction TB
+    C1["Frontier / 06R"] --> C2["draft revision"] --> C3["accepted Baseline"] --> C4["read-only query API"]
+  end
+  B --> B1
+  CC --> C1
 ```
 
 Both paths remain derived from the same Raw Evidence authority. Derived Line,
