@@ -15,9 +15,9 @@
       "false_candidate_rate": 0.9819004524886877,
       "target_miss_ids": [
         "h17_patent_pending__h18_patent_still_pending",
-        "h03_cert_plan__h04_cert_fail",
+        "h01_marathon_plan__h02_marathon_done",
         "h07_promotion_rumor__h08_promotion_confirmed",
-        "h01_marathon_plan__h02_marathon_done"
+        "h03_cert_plan__h04_cert_fail"
       ]
     },
     "B1": {
@@ -32,12 +32,12 @@
       "false_candidate_rate": 0.6875,
       "target_miss_ids": [
         "h25_symptoms__h26_diagnosis",
-        "h21_never_cooked__h22_actually_chef",
         "h17_patent_pending__h18_patent_still_pending",
-        "h03_cert_plan__h04_cert_fail",
-        "h01_marathon_plan__h02_marathon_done",
         "h07_promotion_rumor__h08_promotion_confirmed",
-        "h23_lease_end__h24_lease_early_termination"
+        "h01_marathon_plan__h02_marathon_done",
+        "h23_lease_end__h24_lease_early_termination",
+        "h03_cert_plan__h04_cert_fail",
+        "h21_never_cooked__h22_actually_chef"
       ]
     },
     "B2": {
@@ -53,12 +53,12 @@
       "target_miss_ids": [
         "h25_symptoms__h26_diagnosis",
         "h17_patent_pending__h18_patent_still_pending",
-        "h03_cert_plan__h04_cert_fail",
-        "h13_single__h14_relationship",
-        "h01_marathon_plan__h02_marathon_done",
-        "h11_loan_pending__h12_loan_approved",
         "h07_promotion_rumor__h08_promotion_confirmed",
-        "h23_lease_end__h24_lease_early_termination"
+        "h01_marathon_plan__h02_marathon_done",
+        "h23_lease_end__h24_lease_early_termination",
+        "h03_cert_plan__h04_cert_fail",
+        "h11_loan_pending__h12_loan_approved",
+        "h13_single__h14_relationship"
       ]
     }
   },
