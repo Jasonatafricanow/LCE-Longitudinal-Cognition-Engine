@@ -4,28 +4,22 @@ LCE is a Python research system for building and revising longitudinal summaries
 
 The current runtime keeps source authority separate from two derived cognition paths:
 
-```text
-source evidence
-   |
-   v
-semantic blocks
-   |
-   v
-vector projection
-   |
-   +--> trajectory runtime (Path B)
-   |      slow point-cloud bootstrap
-   |      -> stable overlapping Lines / branch DAG
-   |      -> nearline growth
-   |      -> bounded callable Line views
-   |      -> optional cross-Line Surface discovery
-   |      -> proactive Inspiration Material
-   |
-   +--> compatibility cognition path
-          Frontier / 06R
-          -> draft revision
-          -> accepted Baseline
-          -> read-only query API
+```mermaid
+flowchart TB
+  SE["source evidence"] --> SB["semantic blocks"] --> VP["vector projection"]
+  VP --> B["trajectory runtime (Path B)"]
+  VP --> CC["compatibility cognition path"]
+  subgraph PB["Path B"]
+    direction TB
+    B1["slow point-cloud bootstrap"] --> B2["stable overlapping Lines /<br/>branch DAG"] --> B3["nearline growth"] --> B4["bounded callable Line views"]
+    B4 --> B5["optional cross-Line<br/>Surface discovery"] --> B6["proactive Inspiration Material"]
+  end
+  subgraph CP["Compatibility path"]
+    direction TB
+    C1["Frontier / 06R"] --> C2["draft revision"] --> C3["accepted Baseline"] --> C4["read-only query API"]
+  end
+  B --> B1
+  CC --> C1
 ```
 
 Both paths remain derived from the same Raw Evidence authority. Derived Line,
