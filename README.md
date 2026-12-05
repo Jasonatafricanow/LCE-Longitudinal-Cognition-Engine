@@ -44,6 +44,8 @@ Both paths remain derived from the same Raw Evidence authority. Derived Line,
 Surface, Worktree, and Baseline objects never become new factual evidence merely
 because they are persisted or reused.
 
+One-page architecture map (module dependencies, interface contracts, pitfalls already hit): [ARCHITECTURE.md](ARCHITECTURE.md).
+
 ## Open research
 
 LCE is a research repository, not a claim that longitudinal cognition is a solved problem.
