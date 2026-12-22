@@ -11,6 +11,7 @@ COMMANDS: tuple[tuple[str, ...], ...] = (
     (sys.executable, "-m", "pytest", "-q"),
     (sys.executable, "-m", "mypy", "src/lce"),
     (sys.executable, "-m", "ruff", "check", "src", "tests"),
+    (sys.executable, "scripts/check_ruff_baseline.py"),
 )
 
 
