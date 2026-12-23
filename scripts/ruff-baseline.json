@@ -12,7 +12,6 @@
     "src/lce/integrations/mr_mem_state.py|E501": 6,
     "src/lce/read_api.py|E501": 2,
     "src/lce/reference_memory/contracts.py|E501": 3,
-    "src/lce/reference_memory/sqlite.py|E501": 42,
     "src/lce/semantic/compiler.py|E501": 4,
     "src/lce/semantic/contracts.py|E501": 1,
     "src/lce/semantic/providers.py|E501": 3,

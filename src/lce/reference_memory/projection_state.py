@@ -31,6 +31,74 @@ _PIPELINE_STAGE_ORDER = {
 }
 
 
+_DERIVED_SCHEMA_SQL = """
+CREATE TABLE IF NOT EXISTS semantic_blocks (
+    block_id TEXT PRIMARY KEY,
+    content TEXT NOT NULL,
+    occurred_start TEXT NOT NULL,
+    occurred_end TEXT NOT NULL,
+    compiler_version TEXT NOT NULL,
+    lineage_id TEXT NOT NULL,
+    metadata_json TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS semantic_block_evidence (
+    block_id TEXT NOT NULL,
+    evidence_id TEXT NOT NULL,
+    PRIMARY KEY (block_id, evidence_id),
+    FOREIGN KEY (block_id) REFERENCES semantic_blocks(block_id){raw_evidence_fk}
+);
+CREATE TABLE IF NOT EXISTS semantic_block_states (
+    state_id TEXT PRIMARY KEY,
+    block_id TEXT NOT NULL,
+    state_version INTEGER NOT NULL,
+    content TEXT NOT NULL,
+    occurred_start TEXT NOT NULL,
+    occurred_end TEXT NOT NULL,
+    compiler_version TEXT NOT NULL,
+    lineage_id TEXT NOT NULL,
+    metadata_json TEXT NOT NULL,
+    raw_evidence_ids_json TEXT NOT NULL,
+    derived_known_at TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    UNIQUE(block_id, state_version)
+);
+CREATE TABLE IF NOT EXISTS vector_projections (
+    block_id TEXT PRIMARY KEY,
+    values_json TEXT NOT NULL,
+    index_version TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    FOREIGN KEY (block_id) REFERENCES semantic_blocks(block_id)
+);
+CREATE TABLE IF NOT EXISTS vector_state_projections (
+    block_id TEXT NOT NULL,
+    state_id TEXT NOT NULL PRIMARY KEY,
+    values_json TEXT NOT NULL,
+    index_version TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    FOREIGN KEY (state_id) REFERENCES semantic_block_states(state_id)
+);
+CREATE TABLE IF NOT EXISTS compiler_checkpoints (
+    lineage_id TEXT PRIMARY KEY,
+    last_ordering_key TEXT,
+    open_block_id TEXT,
+    compiler_version TEXT NOT NULL,
+    state_json TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS compiled_evidence (
+    evidence_id TEXT PRIMARY KEY,
+    lineage_id TEXT NOT NULL,
+    block_ids_json TEXT NOT NULL,
+    decision_json TEXT NOT NULL,
+    processed_at TEXT NOT NULL{raw_evidence_fk}
+);
+CREATE TABLE IF NOT EXISTS pipeline_progress (
+    evidence_id TEXT PRIMARY KEY,
+    stage TEXT NOT NULL,
+    fingerprint TEXT
+);
+"""
+
+
 class SqliteProjectionStateStore:
     """Restart-safe derived state with no source/canonical mutation surface."""
 
@@ -40,87 +108,43 @@ class SqliteProjectionStateStore:
         self._root = Path(storage_root)
         self._root.mkdir(parents=True, exist_ok=True)
         self._db_path = self._root / self.DB_FILENAME
-        self._conn = sqlite3.connect(str(self._db_path), timeout=30.0)
-        self._conn.executescript(
-            """
-            CREATE TABLE IF NOT EXISTS semantic_blocks (
-                block_id TEXT PRIMARY KEY,
-                content TEXT NOT NULL,
-                occurred_start TEXT NOT NULL,
-                occurred_end TEXT NOT NULL,
-                compiler_version TEXT NOT NULL,
-                lineage_id TEXT NOT NULL,
-                metadata_json TEXT NOT NULL
-            );
-            CREATE TABLE IF NOT EXISTS semantic_block_evidence (
-                block_id TEXT NOT NULL,
-                evidence_id TEXT NOT NULL,
-                PRIMARY KEY (block_id, evidence_id),
-                FOREIGN KEY (block_id) REFERENCES semantic_blocks(block_id)
-            );
-            CREATE TABLE IF NOT EXISTS semantic_block_states (
-                state_id TEXT PRIMARY KEY,
-                block_id TEXT NOT NULL,
-                state_version INTEGER NOT NULL,
-                content TEXT NOT NULL,
-                occurred_start TEXT NOT NULL,
-                occurred_end TEXT NOT NULL,
-                compiler_version TEXT NOT NULL,
-                lineage_id TEXT NOT NULL,
-                metadata_json TEXT NOT NULL,
-                raw_evidence_ids_json TEXT NOT NULL,
-                derived_known_at TEXT NOT NULL,
-                created_at TEXT NOT NULL,
-                UNIQUE(block_id, state_version)
-            );
-            CREATE TABLE IF NOT EXISTS vector_projections (
-                block_id TEXT PRIMARY KEY,
-                values_json TEXT NOT NULL,
-                index_version TEXT NOT NULL,
-                created_at TEXT NOT NULL,
-                FOREIGN KEY (block_id) REFERENCES semantic_blocks(block_id)
-            );
-            CREATE TABLE IF NOT EXISTS vector_state_projections (
-                block_id TEXT NOT NULL,
-                state_id TEXT NOT NULL PRIMARY KEY,
-                values_json TEXT NOT NULL,
-                index_version TEXT NOT NULL,
-                created_at TEXT NOT NULL,
-                FOREIGN KEY (state_id) REFERENCES semantic_block_states(state_id)
-            );
-            CREATE TABLE IF NOT EXISTS compiler_checkpoints (
-                lineage_id TEXT PRIMARY KEY,
-                last_ordering_key TEXT,
-                open_block_id TEXT,
-                compiler_version TEXT NOT NULL,
-                state_json TEXT NOT NULL
-            );
-            CREATE TABLE IF NOT EXISTS compiled_evidence (
-                evidence_id TEXT PRIMARY KEY,
-                lineage_id TEXT NOT NULL,
-                block_ids_json TEXT NOT NULL,
-                decision_json TEXT NOT NULL,
-                processed_at TEXT NOT NULL
-            );
-            CREATE TABLE IF NOT EXISTS pipeline_progress (
-                evidence_id TEXT PRIMARY KEY,
-                stage TEXT NOT NULL,
-                fingerprint TEXT
-            );
-            """
+        self._conn: sqlite3.Connection | None = sqlite3.connect(
+            str(self._db_path), timeout=30.0
         )
+        self._owner_name = "SqliteProjectionStateStore"
+        self._init_derived_schema()
+        self._db().commit()
+
+    @classmethod
+    def _attach(
+        cls,
+        conn: sqlite3.Connection,
+        db_path: Path,
+        *,
+        raw_evidence_fk: str = "",
+        owner_name: str = "SqliteProjectionStateStore",
+    ) -> SqliteProjectionStateStore:
+        """Bind derived projection operations to an existing SQLite connection."""
+        store = cls.__new__(cls)
+        store._root = db_path.parent
+        store._db_path = db_path
+        store._conn = conn
+        store._owner_name = owner_name
+        store._init_derived_schema(raw_evidence_fk=raw_evidence_fk)
+        return store
+
+    def _init_derived_schema(self, *, raw_evidence_fk: str = "") -> None:
+        db = self._db()
+        db.executescript(_DERIVED_SCHEMA_SQL.format(raw_evidence_fk=raw_evidence_fk))
         state_columns = {
             str(row[1])
-            for row in self._conn.execute(
-                "PRAGMA table_info(semantic_block_states)"
-            )
+            for row in db.execute("PRAGMA table_info(semantic_block_states)")
         }
         if "derived_known_at" not in state_columns:
-            self._conn.execute(
+            db.execute(
                 "ALTER TABLE semantic_block_states "
                 "ADD COLUMN derived_known_at TEXT"
             )
-        self._conn.commit()
 
     @property
     def db_path(self) -> Path:
@@ -146,11 +170,11 @@ class SqliteProjectionStateStore:
     def close(self) -> None:
         if self._conn is not None:
             self._conn.close()
-            self._conn = None  # type: ignore[assignment]
+            self._conn = None
 
     def _db(self) -> sqlite3.Connection:
         if self._conn is None:
-            raise RuntimeError("SqliteProjectionStateStore is closed")
+            raise RuntimeError(f"{self._owner_name} is closed")
         return self._conn
 
     @staticmethod
@@ -212,13 +236,18 @@ class SqliteProjectionStateStore:
         ).hexdigest()[:24]
         return f"state_{digest}"
 
-    def _write_current_state(
-        self, db: sqlite3.Connection, block: SemanticBlock
-    ) -> SemanticBlock:
+    @staticmethod
+    def _with_derived_known_at(block: SemanticBlock) -> SemanticBlock:
         if block.derived_known_at is None:
             raise ValueError(
                 "derived_known_at must be supplied by the state producer"
             )
+        return block
+
+    def _write_current_state(
+        self, db: sqlite3.Connection, block: SemanticBlock
+    ) -> SemanticBlock:
+        block = self._with_derived_known_at(block)
         state_id = block.state_id or self._state_id(block)
         stored = replace(block, state_id=state_id)
         derived_known_at = stored.derived_known_at
@@ -291,7 +320,11 @@ class SqliteProjectionStateStore:
         )
         return stored
 
-    def put_semantic_block(self, block: SemanticBlock) -> SemanticBlock:
+    def _put_semantic_block(
+        self,
+        block: SemanticBlock,
+        writer: Callable[[sqlite3.Connection, SemanticBlock], SemanticBlock],
+    ) -> SemanticBlock:
         existing = self._db().execute(
             "SELECT 1 FROM semantic_blocks WHERE block_id = ?",
             (block.block_id,),
@@ -311,7 +344,40 @@ class SqliteProjectionStateStore:
                 )
             return current
         with self._db():
-            return self._write_current_state(self._db(), block)
+            return writer(self._db(), block)
+
+    def put_semantic_block(self, block: SemanticBlock) -> SemanticBlock:
+        return self._put_semantic_block(block, self._write_current_state)
+
+    @staticmethod
+    def _build_extended_block(
+        current: SemanticBlock,
+        *,
+        content: str | None,
+        evidence_id: str,
+        occurred_at: datetime,
+        derived_known_at: datetime,
+    ) -> SemanticBlock:
+        evidence_ids = (
+            current.raw_evidence_ids
+            if evidence_id in current.raw_evidence_ids
+            else current.raw_evidence_ids + (evidence_id,)
+        )
+        merged_content = current.content
+        if content and content.strip() and content.strip() not in current.content:
+            merged_content = f"{current.content}\n{content.strip()}"
+        return SemanticBlock(
+            block_id=current.block_id,
+            content=merged_content,
+            raw_evidence_ids=evidence_ids,
+            occurred_start=min(current.occurred_start, occurred_at),
+            occurred_end=max(current.occurred_end, occurred_at),
+            compiler_version=current.compiler_version,
+            lineage_id=current.lineage_id,
+            metadata=current.metadata,
+            state_version=current.state_version + 1,
+            derived_known_at=derived_known_at,
+        )
 
     def extend_semantic_block(
         self,
@@ -323,24 +389,11 @@ class SqliteProjectionStateStore:
         derived_known_at: datetime,
     ) -> SemanticBlock:
         current = self.get_semantic_block(block_id)
-        evidence_ids = (
-            current.raw_evidence_ids
-            if evidence_id in current.raw_evidence_ids
-            else current.raw_evidence_ids + (evidence_id,)
-        )
-        merged_content = current.content
-        if content and content.strip() and content.strip() not in current.content:
-            merged_content = f"{current.content}\n{content.strip()}"
-        updated = SemanticBlock(
-            block_id=current.block_id,
-            content=merged_content,
-            raw_evidence_ids=evidence_ids,
-            occurred_start=min(current.occurred_start, occurred_at),
-            occurred_end=max(current.occurred_end, occurred_at),
-            compiler_version=current.compiler_version,
-            lineage_id=current.lineage_id,
-            metadata=current.metadata,
-            state_version=current.state_version + 1,
+        updated = self._build_extended_block(
+            current,
+            content=content,
+            evidence_id=evidence_id,
+            occurred_at=occurred_at,
             derived_known_at=derived_known_at,
         )
         with self._db():
@@ -430,13 +483,14 @@ class SqliteProjectionStateStore:
         ).fetchall()
         return tuple(self.get_semantic_block_state(row[0]) for row in rows)
 
-    def list_semantic_blocks_at_cutoff(
-        self, cutoff: datetime
+    @staticmethod
+    def _latest_states_at_cutoff(
+        states: tuple[SemanticBlock, ...], cutoff: datetime
     ) -> tuple[SemanticBlock, ...]:
         if cutoff.tzinfo != UTC:
             raise ValueError("cutoff must be UTC")
         latest: dict[str, SemanticBlock] = {}
-        for state in self.list_semantic_block_states():
+        for state in states:
             if state.occurred_end <= cutoff:
                 prior = latest.get(state.block_id)
                 if prior is None or state.state_version > prior.state_version:
@@ -448,10 +502,65 @@ class SqliteProjectionStateStore:
             )
         )
 
+    def list_semantic_blocks_at_cutoff(
+        self, cutoff: datetime
+    ) -> tuple[SemanticBlock, ...]:
+        return self._latest_states_at_cutoff(self.list_semantic_block_states(), cutoff)
+
     def delete_vector_index(self) -> None:
         with self._db():
             self._db().execute("DELETE FROM vector_projections")
             self._db().execute("DELETE FROM vector_state_projections")
+
+    @staticmethod
+    def _always_current(_block: SemanticBlock) -> bool:
+        return True
+
+    def _replace_vector_index(
+        self,
+        blocks: tuple[SemanticBlock, ...],
+        embedder: Callable[[SemanticBlock], tuple[float, ...]],
+        *,
+        index_version: str,
+        include_current: Callable[[SemanticBlock], bool] = _always_current,
+    ) -> None:
+        db = self._db()
+        with db:
+            db.execute("DELETE FROM vector_projections")
+            db.execute("DELETE FROM vector_state_projections")
+            current_by_block = {
+                block.block_id: self.get_semantic_block(block.block_id)
+                for block in blocks
+            }
+            for block in blocks:
+                if block.state_id is None:
+                    raise ValueError(
+                        "vector projection requires immutable Semantic Block state"
+                    )
+                values = tuple(float(value) for value in embedder(block))
+                projection = VectorProjection(block.block_id, values, index_version)
+                now = datetime.now(UTC).isoformat()
+                db.execute(
+                    "INSERT OR REPLACE INTO vector_state_projections VALUES (?, ?, ?, ?, ?)",
+                    (
+                        projection.block_id,
+                        block.state_id,
+                        json.dumps(projection.values),
+                        projection.index_version,
+                        now,
+                    ),
+                )
+                current = current_by_block[block.block_id]
+                if current.state_id == block.state_id and include_current(current):
+                    db.execute(
+                        "INSERT OR REPLACE INTO vector_projections VALUES (?, ?, ?, ?)",
+                        (
+                            projection.block_id,
+                            json.dumps(projection.values),
+                            projection.index_version,
+                            now,
+                        ),
+                    )
 
     def replace_vector_index(
         self,
@@ -460,38 +569,7 @@ class SqliteProjectionStateStore:
         *,
         index_version: str,
     ) -> None:
-        db = self._db()
-        with db:
-            db.execute("DELETE FROM vector_projections")
-            db.execute("DELETE FROM vector_state_projections")
-            current_by_block = {
-                block.block_id: self.get_semantic_block(block.block_id).state_id
-                for block in blocks
-            }
-            for block in blocks:
-                if block.state_id is None:
-                    raise ValueError("vector projection requires immutable Semantic Block state")
-                values = tuple(float(value) for value in embedder(block))
-                db.execute(
-                    "INSERT OR REPLACE INTO vector_state_projections VALUES (?, ?, ?, ?, ?)",
-                    (
-                        block.block_id,
-                        block.state_id,
-                        json.dumps(values),
-                        index_version,
-                        datetime.now(UTC).isoformat(),
-                    ),
-                )
-                if current_by_block.get(block.block_id) == block.state_id:
-                    db.execute(
-                        "INSERT OR REPLACE INTO vector_projections VALUES (?, ?, ?, ?)",
-                        (
-                            block.block_id,
-                            json.dumps(values),
-                            index_version,
-                            datetime.now(UTC).isoformat(),
-                        ),
-                    )
+        self._replace_vector_index(blocks, embedder, index_version=index_version)
 
     def vector_projection_ids(self) -> tuple[str, ...]:
         return tuple(
@@ -564,6 +642,27 @@ class SqliteProjectionStateStore:
             row[0], row[1], row[2], row[3], json.loads(row[4])
         )
 
+    @staticmethod
+    def _record_compiled_evidence_db(
+        db: sqlite3.Connection,
+        evidence_id: str,
+        lineage_id: str,
+        block_ids: tuple[str, ...],
+        decision: Mapping[str, object],
+    ) -> None:
+        db.execute(
+            "INSERT OR REPLACE INTO compiled_evidence VALUES (?, ?, ?, ?, ?)",
+            (
+                evidence_id,
+                lineage_id,
+                json.dumps(block_ids),
+                json.dumps(
+                    dict(decision), ensure_ascii=False, sort_keys=True
+                ),
+                datetime.now(UTC).isoformat(),
+            ),
+        )
+
     def commit_compilation(
         self,
         *,
@@ -578,17 +677,8 @@ class SqliteProjectionStateStore:
         with db:
             for block in block_states:
                 self._write_current_state(db, block)
-            db.execute(
-                "INSERT OR REPLACE INTO compiled_evidence VALUES (?, ?, ?, ?, ?)",
-                (
-                    evidence_id,
-                    lineage_id,
-                    json.dumps(block_ids),
-                    json.dumps(
-                        dict(decision), ensure_ascii=False, sort_keys=True
-                    ),
-                    datetime.now(UTC).isoformat(),
-                ),
+            self._record_compiled_evidence_db(
+                db, evidence_id, lineage_id, block_ids, decision
             )
             self._save_checkpoint(db, checkpoint)
             self._mark_pipeline_stage_db(
@@ -604,14 +694,14 @@ class SqliteProjectionStateStore:
         ).fetchone()
         return None if row is None else tuple(json.loads(row[0]))
 
-    def mark_pending_failure(
+    def _pending_failure_checkpoint(
         self, lineage_id: str, *, evidence_id: str, ordering_key: str
-    ) -> None:
+    ) -> CompilerCheckpoint:
         checkpoint = self.get_checkpoint(lineage_id)
         state = dict(checkpoint.state) if checkpoint else {}
         state["pending_evidence_id"] = evidence_id
         state["pending_ordering_key"] = ordering_key
-        pending = CompilerCheckpoint(
+        return CompilerCheckpoint(
             lineage_id=lineage_id,
             last_ordering_key=(
                 checkpoint.last_ordering_key if checkpoint else None
@@ -624,7 +714,15 @@ class SqliteProjectionStateStore:
             ),
             state=state,
         )
-        self.save_checkpoint(pending)
+
+    def mark_pending_failure(
+        self, lineage_id: str, *, evidence_id: str, ordering_key: str
+    ) -> None:
+        self.save_checkpoint(
+            self._pending_failure_checkpoint(
+                lineage_id, evidence_id=evidence_id, ordering_key=ordering_key
+            )
+        )
 
     def get_pipeline_stage(self, evidence_id: str) -> str | None:
         row = self._db().execute(
