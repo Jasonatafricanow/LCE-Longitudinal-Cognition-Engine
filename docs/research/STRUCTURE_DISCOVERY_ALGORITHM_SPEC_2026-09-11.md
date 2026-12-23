@@ -2,7 +2,7 @@
 
 **Date:** 2026-09-11  
 **Status:** Research specification only — no implementation authorized  
-**Depends on:** `docs/superpowers/specs/2026-09-11-structure-discovery-supplier-design.md`
+**Related:** `docs/history/LCE_DECISION_EVOLUTION_2026-09-11_STRUCTURE_DISCOVERY_ADDENDUM.md`
 
 ## 1. Research question
 
