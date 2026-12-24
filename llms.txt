@@ -1,0 +1,60 @@
+# LCE-Longitudinal-Cognition-Engine
+
+> Research v1 closed (engineering closure) Python library for compiling longitudinal "lines of thought" from raw historical evidence — keeping raw evidence as the sole factual authority, enforcing temporal no-future cutoffs and negative controls, and retaining falsified hypotheses as first-class records.
+
+LCE sits at **L2 (Authority Kernel)** in the `Jasonatafricanow` 5-layer personal AI stack as a **standalone research and reproduction library (`lce-core`, zero runtime dependencies)**. **Handoff note**: LCE v1 reached engineering closure and is **not** Mind-Runtime's live production memory dependency; active longitudinal memory development and production deployments now continue inside [`MR-Mem`](https://github.com/Jasonatafricanow/MR-Mem) (per Mind-Runtime ADR-0036).
+
+**Non-Goals**: Not a live production memory server (use `MR-Mem` for long-term memory and `Statebar-mcp` for short-lived current state); does not claim longitudinal cognition is solved on external real-world corpora (external empirical replication remains open); never lets derived Lines, Surfaces, Worktrees, or Baselines feed back as new factual evidence; never drops negative results.
+
+## Core Invariants & Surfaces
+
+- **Raw Evidence as sole factual authority**: `src/lce/reference_memory/` (`RawEvidence`, `SemanticBlock`, bitemporal visibility, `ProjectionSubstrate`) is the only factual authority. All derived structures are rebuildable; accepted immutable revisions (`src/lce/store/sqlite_store.py`) are served read-only via `src/lce/read_api.py` (reads never invoke models or promote drafts).
+- **Trajectory Runtime (Path B)**: `src/lce/structure/trajectory.py` and `src/lce/cognition/line_graph.py` compile overlapping local mutual-kNN trajectories (no fixed time buckets, no exclusive clustering), decentralized Raw-Evidence convergence, knowledge-time revisioned Line DAGs (branch & authorized rejoin), bounded provenance-safe Line views, optional cross-Line Surfaces, and narrow proactive `InspirationMaterial(material_id, content)`.
+- **Compatibility Baseline Path**: Frontier-first discovery using immutable `selected_support.state_id` (blocking future text leakage) with 06R multi-scale local-structure fallback, `CognitionWorktree` drafts, conservative immutable `Baseline` promotion, and exact rejected-closure exclusions.
+- **No-future cutoffs, crash recovery & retained negative results**: Every experiment enforces temporal cutoffs, replay, and negative controls (`docs/research/FINDINGS.md` records why raw-text similarity, fixed time buckets, model-judged trends, and exclusive clustering failed). Interrupted `replay_projection_from_sources` sets `replay_in_progress` and fails closed with `StaleLineGraphError`.
+- **Cross-repo public symbol compatibility & strict ratchets**: `ARCHITECTURE.md` pins the public `lce` symbols imported by pinned `MR-Mem`/`Mind-Runtime` adapters; `scripts/verify.py` enforces `pytest`, strict `mypy src/lce`, strict `ruff check src tests` (`E4, E9, F, I, BLE001, S110` at 0), and monotonic `scripts/check_ruff_baseline.py`.
+
+## Reading Guide (Start Here by Question)
+
+**Authority Order**: `src/lce/` source code -> executable tests, `pyproject.toml`, & `scripts/verify.py` -> `ARCHITECTURE.md`, `AGENTS.md`, & `docs/architecture/` -> `docs/RESEARCH_OVERVIEW.md` & `docs/research/FINDINGS.md` -> historical V1 closure & timeline docs (`docs/releases/v1/`, `docs/history/`).
+
+- Want the one-page module map, cross-repo imported symbols, and past recovery bugs? -> Read [ARCHITECTURE.md](https://github.com/Jasonatafricanow/LCE-Longitudinal-Cognition-Engine/blob/master/ARCHITECTURE.md).
+- Want to understand why raw-text similarity, time buckets, and exclusive clustering were rejected? -> Read [docs/research/FINDINGS.md](https://github.com/Jasonatafricanow/LCE-Longitudinal-Cognition-Engine/blob/master/docs/research/FINDINGS.md) and [docs/RESEARCH_OVERVIEW.md](https://github.com/Jasonatafricanow/LCE-Longitudinal-Cognition-Engine/blob/master/docs/RESEARCH_OVERVIEW.md).
+- Want the Path B Trajectory Runtime, decentralized convergence, or Inspiration Material specs? -> Read [docs/architecture/LCE_TRAJECTORY_RUNTIME_V1.md](https://github.com/Jasonatafricanow/LCE-Longitudinal-Cognition-Engine/blob/master/docs/architecture/LCE_TRAJECTORY_RUNTIME_V1.md), [docs/architecture/LCE_DECENTRALIZED_CONVERGENCE_V1.md](https://github.com/Jasonatafricanow/LCE-Longitudinal-Cognition-Engine/blob/master/docs/architecture/LCE_DECENTRALIZED_CONVERGENCE_V1.md), and [docs/architecture/LCE_INSPIRATION_MATERIAL_V1.md](https://github.com/Jasonatafricanow/LCE-Longitudinal-Cognition-Engine/blob/master/docs/architecture/LCE_INSPIRATION_MATERIAL_V1.md).
+- Want the exact pinned verification gate and mypy scope distinction? -> Read [docs/VERIFICATION.md](https://github.com/Jasonatafricanow/LCE-Longitudinal-Cognition-Engine/blob/master/docs/VERIFICATION.md) and [scripts/verify.py](https://github.com/Jasonatafricanow/LCE-Longitudinal-Cognition-Engine/blob/master/scripts/verify.py).
+- Want contributor invariants and anti-entropy rules? -> Read [AGENTS.md](https://github.com/Jasonatafricanow/LCE-Longitudinal-Cognition-Engine/blob/master/AGENTS.md) and [docs/architecture/LCE_V1_BOUNDARIES.md](https://github.com/Jasonatafricanow/LCE-Longitudinal-Cognition-Engine/blob/master/docs/architecture/LCE_V1_BOUNDARIES.md).
+
+**Do-Not-Confuse / Traps**:
+- **Closed research v1, NOT the live memory server**: Production long-term memory and active longitudinal work now live in [MR-Mem](https://github.com/Jasonatafricanow/MR-Mem); do not treat LCE as a running sidecar or active production dependency.
+- **"V1 closure" != "research problem solved"**: `docs/releases/v1/` records engineering milestone closure only; open empirical questions stay indexed in `docs/research/OPEN_RESEARCH.md`.
+- **`mypy src/lce` != bare `mypy`**: `scripts/verify.py` verifies `mypy src/lce` (matching the V1 gate), whereas `pyproject.toml` configures bare `mypy` over both `src` and `tests` — never conflate those two claims.
+
+## Quickstart & Verification
+
+```bash
+# Install editable package + pinned verification toolchain (Python 3.12+)
+python -m pip install -e . -r requirements-verification.txt
+
+# Canonical public verification gate (pytest + mypy src/lce + ruff + baseline ratchet)
+python scripts/verify.py
+
+# Focused Path B trajectory & bitemporal suite
+python -m pytest tests/test_bitemporal_runtime.py tests/test_line_graph_runtime.py tests/test_trajectory_runtime.py tests/test_surface_runtime.py tests/test_authority_convergence.py tests/test_trajectory_authority_runtime.py -q
+```
+
+## Documentation
+
+- [README](https://github.com/Jasonatafricanow/LCE-Longitudinal-Cognition-Engine/blob/master/README.md): Research framing, Path B + Compatibility pipeline overview, and scope.
+- [One-Page Architecture Map](https://github.com/Jasonatafricanow/LCE-Longitudinal-Cognition-Engine/blob/master/ARCHITECTURE.md): Module graph, cross-repo imported symbols, and recovery pitfalls.
+- [Agent & Contributor Rules (AGENTS.md)](https://github.com/Jasonatafricanow/LCE-Longitudinal-Cognition-Engine/blob/master/AGENTS.md): Raw-evidence SSOT, zero-dep constraint, and static ratchets.
+- [Research Overview](https://github.com/Jasonatafricanow/LCE-Longitudinal-Cognition-Engine/blob/master/docs/RESEARCH_OVERVIEW.md) & [Findings / Negative Results](https://github.com/Jasonatafricanow/LCE-Longitudinal-Cognition-Engine/blob/master/docs/research/FINDINGS.md): Falsified hypotheses and architectural consequences.
+- [Open Research](https://github.com/Jasonatafricanow/LCE-Longitudinal-Cognition-Engine/blob/master/docs/research/OPEN_RESEARCH.md): Open falsifiable research questions and replication protocol.
+- [Public Verification Guide](https://github.com/Jasonatafricanow/LCE-Longitudinal-Cognition-Engine/blob/master/docs/VERIFICATION.md): Pinned toolchain and canonical gate specification.
+- [V1 Boundaries](https://github.com/Jasonatafricanow/LCE-Longitudinal-Cognition-Engine/blob/master/docs/architecture/LCE_V1_BOUNDARIES.md) & [Core Runtime Boundary](https://github.com/Jasonatafricanow/LCE-Longitudinal-Cognition-Engine/blob/master/docs/architecture/CORE_RUNTIME_BOUNDARY.md): Hard authority boundaries.
+
+## Optional
+
+- [Decision Evolution](https://github.com/Jasonatafricanow/LCE-Longitudinal-Cognition-Engine/blob/master/docs/history/LCE_DECISION_EVOLUTION.md) & [V1 Closure History](https://github.com/Jasonatafricanow/LCE-Longitudinal-Cognition-Engine/blob/master/docs/history/LCE_V1_CLOSURE_HISTORY.md): Historical design timeline.
+- [V1 Release & Repair Records](https://github.com/Jasonatafricanow/LCE-Longitudinal-Cognition-Engine/blob/master/docs/releases/v1/README.md): Archived V1 closure evidence (not current research entry point).
+- [Active Successor: MR-Mem](https://github.com/Jasonatafricanow/MR-Mem/blob/main/llms.txt): Production local-first semantic memory engine where active longitudinal memory work continues.
+- [Portfolio Master Guide (Jasonatafricanow)](https://github.com/Jasonatafricanow/Jasonatafricanow/blob/main/llms.txt): Cross-repository L0–L4 stack map and authority invariants.

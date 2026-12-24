@@ -5,6 +5,8 @@
 ![Python](https://img.shields.io/badge/python-%E2%89%A53.12-3776AB?logo=python&logoColor=white)
 ![Type](https://img.shields.io/badge/type-research-8A2BE2)
 
+LLM reading guide: [llms.txt](llms.txt)
+
 **Research code for turning a long history of evidence into evolving "lines of thought", without letting derived summaries pass as facts.**
 
 - **Raw evidence stays the only authority.** Lines, Surfaces and Baselines are derived, rebuildable and never become new evidence just because they were saved.
